@@ -1,86 +1,40 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using RimWorld;
-using System;
 using Verse;
 
-[HarmonyPatch(typeof(Pawn_HealthTracker))]
-[HarmonyPatch("RemoveHediff")]
-public static class Patch_RemoveHediff
+[HarmonyPatch(typeof(Pawn_HealthTracker), nameof(Pawn_HealthTracker.RemoveHediff))]
+internal static class Patch_RemoveHediff
 {
     [HarmonyPostfix]
-    public static void Postfix(Pawn_HealthTracker __instance, Hediff hediff)
+    private static void Postfix(Hediff hediff, Pawn ___pawn)
     {
-        
-            if (__instance == null)
-            {
-                Log.Error("IMissMyLimb: __instance is null.");
-                return;
-            }
+        if (hediff is Hediff_MissingPart or Hediff_AddedPart &&
+            ThoughtUtils.GetMemories(___pawn) is { } memories)
+            ThoughtUtils.Reconcile(memories);
+    }
+}
 
-            Pawn pawn = Traverse.Create(__instance).Field("pawn").GetValue<Pawn>();
-            if (pawn == null)
-            {
-                Log.Error("IMissMyLimb: Pawn is null.");
-                return;
-            }
+[HarmonyPatch(typeof(HediffSet), nameof(HediffSet.Clear))]
+internal static class Patch_ClearHediffs
+{
+    [HarmonyPostfix]
+    private static void Postfix(Pawn ___pawn)
+    {
+        // A bulk health reset clears the list without individual removal callbacks.
+        if (ThoughtUtils.GetMemories(___pawn) is { } memories)
+            ThoughtUtils.Reconcile(memories);
+    }
+}
 
-            if (!pawn.RaceProps.Humanlike)
-                return;
-
-            if (pawn.Dead)
-                return;
-
-            if (pawn.needs?.mood == null)
-                return;
-
-            if (hediff == null)
-            {
-                Log.Error("IMissMyLimb: Hediff is null.");
-                return;
-            }
-
-        try
-        {
-
-            if (hediff.Part != null && hediff is Hediff_MissingPart)
-            {
-                ThoughtUtils.RemoveNegativeThought(pawn, hediff.Part);
-            }
-            else if (hediff.Part != null && CommonUtils.IsProsthetic(hediff.def))
-            {
-                ThoughtUtils.RemoveNegativeThought(pawn, hediff.Part);
-
-                ThoughtDef thoughtDef = null;
-
-                if (CommonUtils.IsFingerOrToe(hediff.Part))
-                {
-                    thoughtDef = ThoughtDef.Named("IMissMyLimb_LimbGrewBackFingerToe");
-                }
-                else if (hediff.Part.def == BodyPartDefOf.Arm)
-                {
-                    thoughtDef = ThoughtDef.Named("IMissMyLimb_LimbGrewBackArm");
-                }
-                else if (hediff.Part.def == BodyPartDefOf.Leg)
-                {
-                    thoughtDef = ThoughtDef.Named("IMissMyLimb_LimbGrewBackLeg");
-                }
-
-                if (thoughtDef != null)
-                {
-                    var thought = ThoughtMaker.MakeThought(thoughtDef) as Thought_Memory;
-                    if (thought != null)
-                    {
-                        ThoughtUtils.ApplyIdeologyFactor(pawn, thought);
-                        ThoughtUtils.ApplyTraitModifiers(pawn, thought);
-                        if (pawn.needs?.mood?.thoughts?.memories != null)
-                            pawn.needs.mood.thoughts.memories.TryGainMemory(thought);
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"IMissMyLimb: Exception in RemoveHediff Postfix: {ex}");
-        }
+[HarmonyPatch(typeof(MemoryThoughtHandler), nameof(MemoryThoughtHandler.ExposeData))]
+internal static class Patch_LoadMemories
+{
+    [HarmonyPostfix]
+    private static void Postfix(MemoryThoughtHandler __instance)
+    {
+        // The game has restored the pawn reference and hediff records by this point.
+        // Repair stale saved memories without awarding fresh thoughts for old injuries.
+        if (Scribe.mode == LoadSaveMode.PostLoadInit && __instance.pawn?.health?.hediffSet != null)
+            ThoughtUtils.Reconcile(__instance);
     }
 }

@@ -1,160 +1,183 @@
-﻿using RimWorld;
+using System;
+using RimWorld;
 using Verse;
 
-public static class ThoughtUtils
+internal static class ThoughtUtils
 {
-    public static void AssignThought(Pawn pawn, ThoughtDef thoughtDef, BodyPartRecord part)
+    private const string Prefix = "IMissMyLimb_";
+    private static readonly LimbGroup[] Groups = Enum.GetValues<LimbGroup>();
+    private static readonly ReplacementTier[] Tiers = Enum.GetValues<ReplacementTier>();
+
+    // Def names are kept stable so memories in existing saves still resolve.
+    private static readonly (string Single, string Multiple)[] LossThoughts =
     {
-        if (thoughtDef == null)
-        {
-            Log.Error("IMissMyLimb: ThoughtDef is null.");
-            return;
-        }
+        ("ColonistLostFingerToe", "ColonistLostMultipleFingersToes"),
+        ("ColonistLostArm", "ColonistLostBothArms"),
+        ("ColonistLostLeg", "ColonistLostBothLegs")
+    };
 
-        if (part == null)
-        {
-            Log.Error("IMissMyLimb: BodyPartRecord is null in AssignThought.");
-            return;
-        }
-
-        if (pawn.needs == null || pawn.needs.mood == null || pawn.needs.mood.thoughts == null || pawn.needs.mood.thoughts.memories == null)
-        {
-            return;
-        }
-
-        // Remove single limb loss thought if adding both limbs loss thought
-        if (thoughtDef.defName == "IMissMyLimb_ColonistLostBothArms")
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostArm"));
-        }
-        else if (thoughtDef.defName == "IMissMyLimb_ColonistLostBothLegs")
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostLeg"));
-        }
-
-        var thought = ThoughtMaker.MakeThought(thoughtDef) as Thought_Memory;
-        var memories = pawn.needs?.mood?.thoughts?.memories;
-        if (thought != null && memories != null)
-        {
-            ApplyTraitModifiers(pawn, thought);
-
-            pawn.needs.mood.thoughts.memories.TryGainMemory(thought);
-        }
-        else
-        {
-            Log.Error($"IMissMyLimb: Failed to make Thought_Memory for '{thoughtDef.defName}'.");
-        }
+    internal static MemoryThoughtHandler GetMemories(Pawn pawn)
+    {
+        return pawn?.RaceProps?.Humanlike == true && !pawn.Dead
+            ? pawn.needs?.mood?.thoughts?.memories
+            : null;
     }
 
-
-    public static void RemoveNegativeThought(Pawn pawn, BodyPartRecord part)
+    internal static void Reconcile(MemoryThoughtHandler memories, LimbGroup? newLoss = null,
+        Hediff_AddedPart newReplacement = null)
     {
-        if (part == null || pawn.needs?.mood?.thoughts?.memories == null)
-        {
+        var replacementGroup = CommonUtils.GetGroup(newReplacement?.Part);
+        if (newLoss == null && replacementGroup == null &&
+            !memories.Memories.Exists(memory => memory.def?.defName.StartsWith(Prefix + "Colonist", StringComparison.Ordinal) == true))
             return;
-        }
 
-        if (CommonUtils.IsFingerOrToe(part))
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostFingerToe"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostMultipleFingersToes"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticFingerToe"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotMultipleProstheticFingersToes"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechFingerToe"));
-        }
-        else if (part.def == BodyPartDefOf.Arm)
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostBothArms"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothProstheticArms"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBionicArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothBionicArms"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothArchotechArms"));
-        }
-        else if (part.def == BodyPartDefOf.Leg)
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistLostBothLegs"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothProstheticLegs"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBionicLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothBionicLegs"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothArchotechLegs"));
-        }
-    }
+        var hediffSet = memories.pawn.health.hediffSet;
+        var replacementTier = newReplacement == null ? ReplacementTier.Prosthetic : CommonUtils.GetTier(newReplacement);
+        Span<int> missingCounts = stackalloc int[Groups.Length];
+        Span<int> replacementCounts = stackalloc int[Groups.Length * Tiers.Length];
+        missingCounts.Clear();
+        replacementCounts.Clear();
 
-    public static void ApplyIdeologyFactor(Pawn pawn, Thought_Memory thought)
-    {
-        if (ModsConfig.IdeologyActive)
+        foreach (var missing in hediffSet.GetMissingPartsCommonAncestors())
         {
-            var precepts = pawn.Ideo?.PreceptsListForReading;
-            if (precepts != null)
+            if (CommonUtils.GetGroup(missing.Part) is { } group)
+                missingCounts[(int)group]++;
+        }
+        foreach (var hediff in hediffSet.hediffs)
+        {
+            if (hediff is Hediff_AddedPart added && CommonUtils.GetGroup(added.Part) is { } group &&
+                !hediffSet.PartIsMissing(added.Part) && !hediffSet.AncestorHasDirectlyAddedParts(added.Part))
             {
-                foreach (var precept in precepts)
-                {
-                    if (precept.def.defName == "BodyModification_Approved")
-                    {
-                        thought.moodPowerFactor += 0.5f;
-                    }
-                    else if (precept.def.defName == "BodyModification_Disapproved")
-                    {
-                        thought.moodPowerFactor -= 0.5f;
-                    }
-                }
+                var tier = DigitTier(group, CommonUtils.GetTier(added));
+                replacementCounts[(int)group * Tiers.Length + (int)tier]++;
+            }
+        }
+
+        foreach (var group in Groups)
+        {
+            var (single, multiple) = LossThoughts[(int)group];
+            MatchCount(memories, single, multiple, missingCounts[(int)group],
+                gain: newLoss == group, applyIdeology: false);
+
+            foreach (var tier in Tiers)
+            {
+                if (group == LimbGroup.Digits && tier == ReplacementTier.Bionic)
+                    continue; // The digit definitions share a single tier for bionic and basic parts.
+
+                int replacementCount = replacementCounts[(int)group * Tiers.Length + (int)tier];
+                (single, multiple) = ReplacementThoughts(group, tier);
+                MatchCount(memories, single, multiple, replacementCount,
+                    gain: group == replacementGroup && tier == DigitTier(group, replacementTier), applyIdeology: true);
             }
         }
     }
 
-    public static void ApplyTraitModifiers(Pawn pawn, Thought_Memory thought)
+    private static ReplacementTier DigitTier(LimbGroup group, ReplacementTier tier) =>
+        group == LimbGroup.Digits && tier == ReplacementTier.Bionic ? ReplacementTier.Prosthetic : tier;
+
+    private static (string Single, string Multiple) ReplacementThoughts(LimbGroup group, ReplacementTier tier)
     {
-        if (pawn.story?.traits == null)
+        if (group == LimbGroup.Digits)
         {
-            return;
+            return tier == ReplacementTier.Archotech
+                ? ("ColonistGotArchotechFingerToe", null)
+                : ("ColonistGotProstheticFingerToe", "ColonistGotMultipleProstheticFingersToes");
         }
 
-        if (pawn.story.traits.HasTrait(DefDatabase<TraitDef>.GetNamedSilentFail("BodyPurist")))
+        string part = group == LimbGroup.Arms ? "Arm" : "Leg";
+        return ($"ColonistGot{tier}{part}", $"ColonistGotBoth{tier}{part}s");
+    }
+
+    private static void MatchCount(MemoryThoughtHandler memories, string single, string multiple,
+        int count, bool gain, bool applyIdeology)
+    {
+        var singleDef = DefDatabase<ThoughtDef>.GetNamedSilentFail(Prefix + single);
+        if (singleDef == null)
+            return;
+
+        var multipleDef = multiple == null ? null : DefDatabase<ThoughtDef>.GetNamedSilentFail(Prefix + multiple);
+        var target = count == 0 ? null : count > 1 && multipleDef != null ? multipleDef : singleDef;
+        var existingSingle = memories.GetFirstMemoryOfDef(singleDef);
+        var existingMultiple = multipleDef == null ? null : memories.GetFirstMemoryOfDef(multipleDef);
+
+        if (existingSingle != null && (target == null || (target == multipleDef && (gain || existingMultiple != null))))
+            memories.RemoveMemory(existingSingle);
+        if (existingMultiple != null && target != multipleDef)
+            memories.RemoveMemory(existingMultiple);
+
+        if (target == null)
+            return;
+
+        if (gain)
         {
-            thought.moodPowerFactor -= 1.0f;  // Applying a stronger negative effect for Body Purist
+            Gain(memories, target, applyIdeology);
         }
-        else if (pawn.story.traits.HasTrait(DefDatabase<TraitDef>.GetNamedSilentFail("Transhumanist")))
+        else if (target == singleDef && existingSingle == null && existingMultiple != null)
         {
-            thought.moodPowerFactor += 0.5f;
+            // Keep the original expiry clock when one of a pair is restored or removed.
+            if (existingMultiple.age < singleDef.DurationTicks)
+                Gain(memories, singleDef, applyIdeology, existingMultiple);
         }
     }
 
-    public static void RemoveProstheticThought(Pawn pawn, BodyPartRecord part)
+    internal static void GainRegrowth(MemoryThoughtHandler memories, LimbGroup group)
     {
-        if (part == null || pawn.needs?.mood?.thoughts?.memories == null)
+        var suffix = group switch
         {
+            LimbGroup.Digits => "FingerToe",
+            LimbGroup.Arms => "Arm",
+            _ => "Leg"
+        };
+        var def = DefDatabase<ThoughtDef>.GetNamedSilentFail(Prefix + "LimbGrewBack" + suffix);
+        if (def != null && memories.pawn.story?.traits != null)
+            memories.TryGainMemory(def);
+    }
+
+    private static void Gain(MemoryThoughtHandler memories, ThoughtDef def, bool applyIdeology,
+        Thought_Memory previous = null)
+    {
+        if (memories.pawn.story?.traits == null)
             return;
+
+        var thought = (Thought_Memory)ThoughtMaker.MakeThought(def);
+        if (previous != null)
+        {
+            // A downgrade continues the existing memory without replaying its thought bubble.
+            if (ThoughtUtility.CanGetThought(memories.pawn, def))
+            {
+                thought.pawn = memories.pawn;
+                thought.age = previous.age;
+                thought.moodPowerFactor = previous.moodPowerFactor;
+                memories.Memories.Add(thought);
+            }
+        }
+        else
+        {
+            ApplyModifiers(memories.pawn, thought, applyIdeology);
+            memories.TryGainMemory(thought);
+        }
+    }
+
+    private static void ApplyModifiers(Pawn pawn, Thought_Memory thought, bool applyIdeology)
+    {
+        if (applyIdeology && ModsConfig.IdeologyActive && pawn.Ideo?.PreceptsListForReading is { } precepts)
+        {
+            foreach (var precept in precepts)
+            {
+                if (precept.def.defName == "BodyMod_Approved")
+                    thought.moodPowerFactor += 0.5f;
+                else if (precept.def.defName == "BodyMod_Disapproved")
+                    thought.moodPowerFactor -= 0.5f;
+            }
         }
 
-        if (CommonUtils.IsFingerOrToe(part))
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticFingerToe"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotMultipleProstheticFingersToes"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechFingerToe"));
-        }
-        else if (part.def == BodyPartDefOf.Arm)
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothProstheticArms"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBionicArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothBionicArms"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechArm"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothArchotechArms"));
-        }
-        else if (part.def == BodyPartDefOf.Leg)
-        {
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotProstheticLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothProstheticLegs"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBionicLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothBionicLegs"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotArchotechLeg"));
-            pawn.needs.mood.thoughts.memories.RemoveMemoriesOfDef(DefDatabase<ThoughtDef>.GetNamedSilentFail("IMissMyLimb_ColonistGotBothArchotechLegs"));
-        }
+        var traits = pawn.story?.traits;
+        if (traits == null)
+            return;
+
+        if (traits.HasTrait(DefDatabase<TraitDef>.GetNamedSilentFail("BodyPurist")))
+            thought.moodPowerFactor -= 1f;
+        else if (traits.HasTrait(DefDatabase<TraitDef>.GetNamedSilentFail("Transhumanist")))
+            thought.moodPowerFactor += 0.5f;
     }
 }

@@ -3,3 +3,9 @@
 1.0.1 - 3/10/2026 - Alpha Genes & Big and Small compatibility, thanks Komeiji-Yuri!
 
 1.0.2 - 4/1/2026 - compatibility with Vanilla Quests Expanded - Ancients and Cinders of the Embergarden, thanks Komeiji-Yuri!
+
+1.0.3 - 11/26/2026 - updated to 1.7
+
+- Regrowing or replacing a limb clears its loss penalty, including during Regrow Limbs from Vanilla Psycasts Expanded and surgery for modded prosthetics. A pawn missing one of two limbs keeps the single-limb penalty. Existing saves also clear obsolete loss memories.
+- Natural limb restoration grants a mood boost. Removing a prosthetic clears its replacement memory.
+- Losing or replacing multiple fingers or toes now gets its own mood memory. Mixed prosthetic tiers keep separate memories, and replacement bonuses respect approved and disapproved body modification precepts.

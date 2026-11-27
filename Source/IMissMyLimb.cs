@@ -10,8 +10,7 @@ internal static class IMissMyLimb
         var harmony = new Harmony("com.Lewkah0.immissmylimb");
         try
         {
-            harmony.PatchAll();
-            //Log.Message("IMissMyLimb: Harmony patches applied.");
+            harmony.PatchAll(typeof(IMissMyLimb).Assembly);
         }
         catch (Exception ex)
         {

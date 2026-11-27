@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Patch>
+    <!-- Digit loss also has a Cinders gene exemption. -->
+    <Operation Class="PatchOperationAdd">
+        <xpath>Defs/ThoughtDef[defName="IMissMyLimb_ColonistLostFingerToe" or defName="IMissMyLimb_ColonistLostMultipleFingersToes"]</xpath>
+        <value>
+            <nullifyingGenes>
+                <li MayRequire="Sarg.AlphaGenes">AG_LimbRegeneration</li>
+                <li MayRequire="RedMattis.BigSmall.Core">BS_Fast_TotalHealing</li>
+                <li MayRequire="vanillaquestsexpanded.ancients">VQEA_SelfRepairingTissue</li>
+                <li MayRequire="breadmo.cinders">Cinder_Regeneration</li>
+            </nullifyingGenes>
+        </value>
+    </Operation>
+
+    <!-- The other loss and replacement memories share the same gene exemptions. -->
+    <Operation Class="PatchOperationAdd">
+        <xpath>Defs/ThoughtDef[(starts-with(defName, "IMissMyLimb_ColonistLost") or starts-with(defName, "IMissMyLimb_ColonistGot")) and defName!="IMissMyLimb_ColonistLostFingerToe" and defName!="IMissMyLimb_ColonistLostMultipleFingersToes"]</xpath>
+        <value>
+            <nullifyingGenes>
+                <li MayRequire="Sarg.AlphaGenes">AG_LimbRegeneration</li>
+                <li MayRequire="RedMattis.BigSmall.Core">BS_Fast_TotalHealing</li>
+                <li MayRequire="vanillaquestsexpanded.ancients">VQEA_SelfRepairingTissue</li>
+            </nullifyingGenes>
+        </value>
+    </Operation>
+</Patch>

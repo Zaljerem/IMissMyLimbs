@@ -1,36 +1,55 @@
-﻿using Verse;
+using RimWorld;
+using Verse;
 
-public static class CommonUtils
+internal enum LimbGroup
 {
-    public static bool IsFingerOrToe(BodyPartRecord part)
+    Digits,
+    Arms,
+    Legs
+}
+
+internal enum ReplacementTier
+{
+    Prosthetic,
+    Bionic,
+    Archotech
+}
+
+internal static class CommonUtils
+{
+    internal static LimbGroup? GetGroup(BodyPartRecord part)
     {
-        if (part == null)
+        var def = part?.def;
+        if (def == BodyPartDefOf.Arm && def != null)
+            return LimbGroup.Arms;
+        if (def == BodyPartDefOf.Leg && def != null)
+            return LimbGroup.Legs;
+        if (def?.defName is string name && (name.Contains("Finger") || name.Contains("Toe")))
+            return LimbGroup.Digits;
+
+        return null;
+    }
+
+    internal static ReplacementTier GetTier(Hediff_AddedPart replacement)
+    {
+        // The hediff type identifies replacements. Names only distinguish their mood tiers.
+        var name = replacement.def.defName;
+        if (name.Contains("Archotech", System.StringComparison.OrdinalIgnoreCase))
+            return ReplacementTier.Archotech;
+        if (name.Contains("Bionic", System.StringComparison.OrdinalIgnoreCase))
+            return ReplacementTier.Bionic;
+
+        return ReplacementTier.Prosthetic;
+    }
+
+    internal static bool IsWithin(BodyPartRecord part, BodyPartRecord root)
+    {
+        for (; part != null; part = part.parent)
         {
-            Log.Error("IMissMyLimb: BodyPartRecord is null.");
-            return false;
-        }
-        return part.def.defName.Contains("Finger") || part.def.defName.Contains("Toe");
-    }
-
-    public static bool IsProsthetic(HediffDef hediffDef)
-    {
-        if (hediffDef == null)
-        {
-            Log.Error("IMissMyLimb: HediffDef is null.");
-            return false;
+            if (part == root)
+                return true;
         }
 
-        bool isProsthetic = hediffDef.hediffClass == typeof(Hediff_Implant) || hediffDef.hediffClass == typeof(Hediff_AddedPart);
-        return isProsthetic && (hediffDef.defName.Contains("Prosthetic") || hediffDef.defName.Contains("Bionic") || hediffDef.defName.Contains("SimpleProsthetic") || hediffDef.defName.Contains("Archotech"));
-    }
-
-    public static bool IsMissingBodyPart(Hediff hediff)
-    {
-        return hediff is Hediff_MissingPart;
-    }
-
-    public static bool IsArchotech(HediffDef hediffDef)
-    {
-        return hediffDef.defName.Contains("Archotech");
+        return false;
     }
 }
